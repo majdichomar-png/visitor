@@ -1,0 +1,1743 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sistem Pendaftaran Pelawat (NFC / QR + Firebase)</title>
+  <!-- PWA Manifest & Theme -->
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#0b3d91" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <!-- QR Code Generator & Scanner -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <!-- Chart.js untuk Dashboard Admin -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+  <!-- PptxGenJS untuk Eksport PowerPoint (.pptx) -->
+  <script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+  <!-- Firebase SDK (Compat for single-file HTML) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <style>
+    :root {
+      --primary: #0b3d91;
+      --primary-dark: #072963;
+      --accent: #f59e0b;
+      --success: #16a34a;
+      --danger: #dc2626;
+      --bg: #f1f5f9;
+      --card: #ffffff;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #cbd5e1;
+      --header-bg: #0b3d91;
+      --header-text: #ffffff;
+    }
+
+    * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); transition: background 0.25s; }
+
+    header {
+      background: var(--header-bg);
+      color: var(--header-text);
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.16);
+      transition: background 0.25s, color 0.25s;
+    }
+    .header-brand { display: flex; align-items: center; gap: 12px; }
+    #headerLogo {
+      height: 44px;
+      width: auto;
+      max-width: 120px;
+      object-fit: contain;
+      display: none;
+    }
+    header h1 { margin: 0; font-size: 1.2rem; }
+    header p { margin: 2px 0 0; font-size: 0.8rem; opacity: 0.92; }
+
+    .container { max-width: 1020px; margin: 16px auto; padding: 0 14px 40px; }
+
+    .tabs {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .tab-btn {
+      flex: 1;
+      min-width: 110px;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 8px;
+      background: #e2e8f0;
+      color: var(--text);
+      font-weight: 600;
+      cursor: pointer;
+      transition: 0.2s;
+      font-size: 0.9rem;
+    }
+    .tab-btn.active { background: var(--header-bg); color: var(--header-text); }
+
+    .card {
+      background: var(--card);
+      border-radius: 12px;
+      padding: 20px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+      margin-bottom: 16px;
+    }
+    .hidden { display: none !important; }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 14px;
+    }
+    .form-group { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 0.85rem; font-weight: 600; }
+    input, select, textarea {
+      padding: 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.95rem;
+      background: #fff;
+    }
+    input[type="color"] {
+      padding: 2px 4px;
+      height: 40px;
+      width: 100%;
+      cursor: pointer;
+    }
+    textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: var(--primary); }
+
+    .btn {
+      padding: 10px 15px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: 0.2s;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: white; }
+    .btn-primary:hover { background: var(--primary-dark); }
+    .btn-success { background: var(--success); color: white; }
+    .btn-danger { background: var(--danger); color: white; }
+    .btn-accent { background: var(--accent); color: #1e293b; }
+    .btn-purple { background: #6d28d9; color: white; }
+    .btn-light { background: rgba(255,255,255,0.18); color: var(--header-text); border: 1px solid rgba(255,255,255,0.35); }
+    .btn-sm { padding: 6px 10px; font-size: 0.8rem; }
+
+    .status-dot {
+      display: inline-block;
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #22c55e;
+      margin-right: 6px;
+      box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.25);
+    }
+
+    .method-bar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .pass-box {
+      border: 2px solid var(--header-bg);
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      max-width: 380px;
+      margin: 10px auto 0;
+      background: #f8fafc;
+    }
+    .pass-badge {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 99px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      background: var(--success);
+      color: white;
+      margin-bottom: 8px;
+    }
+    #passQr { display: flex; justify-content: center; margin: 12px 0; }
+    .pass-details { text-align: left; font-size: 0.9rem; line-height: 1.6; border-top: 1px solid var(--border); padding-top: 10px; }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .stat-box {
+      background: #f8fafc;
+      border-left: 4px solid var(--primary);
+      padding: 12px;
+      border-radius: 8px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+    .stat-box.active-in { border-left-color: var(--success); }
+    .stat-box.done-out { border-left-color: var(--muted); }
+    .stat-num { font-size: 1.6rem; font-weight: 700; }
+    .stat-label { font-size: 0.8rem; color: var(--muted); }
+
+    table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    th, td { padding: 9px 8px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+    th { background: #f1f5f9; font-weight: 700; }
+    .table-wrap { overflow-x: auto; }
+
+    .status-pill {
+      padding: 3px 8px;
+      border-radius: 99px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      display: inline-block;
+    }
+    .status-in { background: #dcfce7; color: #166534; }
+    .status-out { background: #e2e8f0; color: #475569; }
+
+    #reader { width: 100%; max-width: 360px; margin: 10px auto; }
+    .alert {
+      padding: 10px 14px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+      display: none;
+    }
+    .alert-success { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
+    .alert-info { background: #dbeafe; color: #1e40af; border: 1px solid #93c5fd; }
+    .alert-error { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
+
+    .hint { font-size: 0.78rem; color: var(--muted); margin-top: 2px; }
+    .admin-section {
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .admin-subtabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 16px;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 10px;
+    }
+    .subtab-btn {
+      padding: 8px 14px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      color: var(--text);
+      border-radius: 8px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .subtab-btn.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+
+    .charts-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+      gap: 16px;
+      margin-bottom: 16px;
+    }
+    .chart-card {
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 10px;
+      padding: 14px;
+    }
+    .chart-card h4 { margin: 0 0 10px; font-size: 0.92rem; color: var(--text); }
+    .chart-box { position: relative; height: 240px; width: 100%; }
+
+    .logo-preview-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      margin-top: 8px;
+      padding: 10px;
+      background: repeating-conic-gradient(#e2e8f0 0% 25%, transparent 0% 50%) 50% / 16px 16px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+    }
+    #logoPreview {
+      max-height: 70px;
+      max-width: 180px;
+      object-fit: contain;
+    }
+
+    .field-row {
+      display: grid;
+      grid-template-columns: 1.5fr 1fr 1fr auto auto;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 8px;
+      background: #fff;
+      padding: 8px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+    }
+    .cf-options-wrap {
+      grid-column: 1 / -1;
+      margin-top: 4px;
+    }
+    .cf-options-wrap textarea {
+      min-height: 75px;
+      font-size: 0.85rem;
+      width: 100%;
+    }
+    @media (max-width: 640px) {
+      .field-row { grid-template-columns: 1fr 1fr; }
+    }
+
+    @media print {
+      header, .tabs, .method-bar, form, .btn { display: none !important; }
+      body { background: white; }
+      .card { box-shadow: none; padding: 0; }
+    }
+  </style>
+</head>
+<body>
+
+<header id="appHeader">
+  <div class="header-brand">
+    <img id="headerLogo" alt="Logo Organisasi" />
+    <div>
+      <h1 id="headerTitle">Sistem Kawalan & Daftar Pelawat</h1>
+    </div>
+  </div>
+  <button id="headerAdminBtn" class="btn btn-light btn-sm" onclick="switchTab('admin')">⚙️ Mod Admin</button>
+</header>
+
+<div class="container">
+  <div class="tabs" id="mainTabs">
+    <button class="tab-btn active" data-tab="daftar" onclick="switchTab('daftar')">Daftar Masuk</button>
+    <button class="tab-btn" data-tab="imbas" onclick="switchTab('imbas')">Imbas QR / NFC Keluar</button>
+    <button class="tab-btn" data-tab="rekod" onclick="switchTab('rekod')">Rekod Langsung</button>
+    <button class="tab-btn" data-tab="kodkawasan" onclick="switchTab('kodkawasan')">QR Kawasan</button>
+    <button class="tab-btn" data-tab="admin" id="tabBtnAdmin" onclick="switchTab('admin')">⚙️ Admin</button>
+  </div>
+
+  <div id="alertBox" class="alert"></div>
+
+  <!-- TAB 1: DAFTAR MASUK -->
+  <div id="tab-daftar" class="card">
+    <div class="method-bar">
+      <div>
+        <strong>Akses Pantas:</strong>
+        <span style="font-size:0.85rem; color:var(--muted);">Guna NFC (Chrome Android) atau Imbas Kod QR.</span>
+      </div>
+      <div style="display:flex; gap:8px;">
+        <button class="btn btn-accent btn-sm" type="button" onclick="bacaNFC()">📲 Sentuh Tag NFC</button>
+        <button class="btn btn-primary btn-sm" type="button" onclick="switchTab('imbas')">📷 Imbas QR</button>
+      </div>
+    </div>
+
+    <form id="visitorForm">
+      <div class="form-grid" id="mainFormGrid">
+        <div class="form-group">
+          <label for="lokasi">Kawasan / Lokasi Masuk</label>
+          <select id="lokasi" required>
+            <option value="">-- Pilih Lokasi --</option>
+            <option value="Pintu Utama / Pondok Pengawal">Pintu Utama / Pondok Pengawal</option>
+            <option value="Blok Pentadbiran">Blok Pentadbiran</option>
+            <option value="Kawasan Operasi / Teknikal">Kawasan Operasi / Teknikal</option>
+            <option value="Stor / Gudang">Stor / Gudang</option>
+            <option value="Wisma TNB Alor Setar">Wisma TNB Alor Setar</option>
+            <option value="PMU / Pencawang Elektrik">PMU / Pencawang Elektrik</option>
+            <option value="Bilik Kawalan / Switchgear">Bilik Kawalan / Switchgear</option>
+            <option value="Kawasan Parkir / Logistik">Kawasan Parkir / Logistik</option>
+            <option value="Bilik Mesyuarat / Latihan">Bilik Mesyuarat / Latihan</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="kategori">Kategori Pelawat</label>
+          <select id="kategori" required>
+            <option value="">-- Pilih Kategori --</option>
+            <option value="Pelawat Am / Tetamu">Pelawat Am / Tetamu</option>
+            <option value="Pekerja TNB">Pekerja TNB</option>
+            <option value="Kontraktor / Vendor">Kontraktor / Vendor</option>
+            <option value="Penghantar Barang / Kurier">Penghantar Barang / Kurier</option>
+            <option value="Pegawai Agensi / Pihak Berkuasa">Pegawai Agensi / Pihak Berkuasa</option>
+            <option value="Pelatih / Pelajar Praktikal">Pelatih / Pelajar Praktikal</option>
+            <option value="Juruaudit / Pemeriksa">Juruaudit / Pemeriksa</option>
+            <option value="Pengawal Keselamatan / Utiliti">Pengawal Keselamatan / Utiliti</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="nama">Nama Penuh Pelawat</label>
+          <input type="text" id="nama" placeholder="Contoh: Ahmad bin Ali" required />
+        </div>
+
+        <div class="form-group">
+          <label for="syarikat">Syarikat / Agensi</label>
+          <input type="text" id="syarikat" placeholder="Contoh: Syarikat Maju Sdn Bhd" />
+        </div>
+
+        <div class="form-group">
+          <label for="telefon">No. Telefon</label>
+          <input type="tel" id="telefon" placeholder="Contoh: 012-3456789" required />
+        </div>
+
+        <div class="form-group">
+          <label for="ic">4 Digit Akhir No. IC / No. Pas</label>
+          <input type="text" id="ic" maxlength="14" placeholder="Contoh: 5678" required />
+        </div>
+
+        <div class="form-group">
+          <label for="kenderaan">No. Pendaftaran Kenderaan</label>
+          <input type="text" id="kenderaan" placeholder="Contoh: KCE 1234 / Tiada" />
+        </div>
+
+        <div class="form-group">
+          <label for="tujuan">Tujuan Lawatan</label>
+          <select id="tujuan" required>
+            <option value="">-- Pilih Tujuan --</option>
+            <option value="Mesyuarat / Perbincangan">Mesyuarat / Perbincangan</option>
+            <option value="Kerja Penyelenggaraan / Pembaikan">Kerja Penyelenggaraan / Pembaikan</option>
+            <option value="Penghantaran / Pengambilan Barang">Penghantaran / Pengambilan Barang</option>
+            <option value="Pemeriksaan / Audit">Pemeriksaan / Audit</option>
+            <option value="Urusan Kaunter / Peribadi">Urusan Kaunter / Peribadi</option>
+            <option value="Pemasangan / Pengujian Peralatan">Pemasangan / Pengujian Peralatan</option>
+            <option value="Lawatan Tapak / Tinjauan">Lawatan Tapak / Tinjauan</option>
+            <option value="Latihan / Taklimat">Latihan / Taklimat</option>
+            <option value="Kecemasan / Tindak Balas Insiden">Kecemasan / Tindak Balas Insiden</option>
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="hos">Pegawai / Bahagian Yang Ditemui</label>
+          <input type="text" id="hos" placeholder="Contoh: En. Razak (Unit Operasi)" required />
+        </div>
+
+        <div class="form-group">
+          <label for="kaedah">Sumber Imbasan</label>
+          <select id="kaedah">
+            <option value="QR Code">QR Code</option>
+            <option value="NFC Tag">NFC Tag</option>
+            <option value="Daftar Manual (Pengawal)">Daftar Manual (Pengawal)</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Ruangan Tambahan Dinamik (contoh: No. Pekerja) -->
+      <div class="form-grid" id="customFieldsContainer" style="margin-top:14px;"></div>
+
+      <div style="margin-top:18px; display:flex; gap:10px; justify-content:flex-end;">
+        <button type="reset" class="btn" style="background:#e2e8f0;">Set Semula</button>
+        <button type="submit" id="btnSubmit" class="btn btn-success">✔ Sahkan Daftar Masuk & Jana Pas</button>
+      </div>
+    </form>
+
+    <div id="passResult" class="hidden" style="margin-top:20px;">
+      <div class="pass-box">
+        <span class="pass-badge">PAS PELAWAT SAH (MASUK)</span>
+        <h3 id="passIdTitle" style="margin:4px 0;">ID: -</h3>
+        <div id="passQr"></div>
+        <div class="pass-details" id="passDetails"></div>
+        <button class="btn btn-primary btn-sm" style="margin-top:12px;" onclick="window.print()">🖨️ Cetak / Simpan Pas</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: IMBAS QR / NFC KELUAR -->
+  <div id="tab-imbas" class="card hidden">
+    <h3 style="margin-top:0;">Imbas Kod QR Pas Pelawat (Daftar Keluar)</h3>
+    <p style="font-size:0.9rem; color:var(--muted);">
+      Imbas kod QR pada pas pelawat untuk mengemas kini masa keluar terus ke Firebase secara masa nyata.
+    </p>
+
+    <div style="display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap;">
+      <button class="btn btn-primary btn-sm" onclick="mulaKamera()">📷 Mula Kamera Imbas</button>
+      <button class="btn btn-danger btn-sm" onclick="hentiKamera()">⏹ Henti Kamera</button>
+    </div>
+
+    <div id="reader"></div>
+
+    <hr style="border:none; border-top:1px solid #e2e8f0; margin:18px 0;">
+
+    <div style="display:flex; gap:8px; max-width:420px;">
+      <input type="text" id="manualIdOut" placeholder="Masukkan ID Pas (cth: PLV-2026...)" style="flex:1;" />
+      <button class="btn btn-success" onclick="daftarKeluarManual()">Rekod Keluar</button>
+    </div>
+  </div>
+
+  <!-- TAB 3: REKOD & LAPORAN (KAWALAN PENGAWAL / ADMIN) -->
+  <div id="tab-rekod" class="card hidden">
+    <!-- Skrin Log Masuk Pengawal -->
+    <div id="guardLoginBox" style="max-width:360px; margin:10px auto; text-align:center;">
+      <h3 style="margin-top:0;">Log Masuk Mod Pengawal</h3>
+      <p style="font-size:0.85rem; color:var(--muted);">Masukkan <strong>PIN Pengawal</strong> (atau PIN Admin) untuk menyemak rekod pelawat dan merekodkan keluar secara manual. (PIN Pengawal asal: <strong>5678</strong>)</p>
+      <div class="form-group" style="margin-bottom:12px;">
+        <input type="password" id="guardPinInput" placeholder="Masukkan PIN Pengawal" style="text-align:center; font-size:1.1rem; letter-spacing:3px;" onkeyup="if(event.key==='Enter') logMasukPengawal()" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="logMasukPengawal()">🛡️ Buka Rekod Langsung</button>
+    </div>
+
+    <!-- Kandungan Rekod Langsung (Selepas Log Masuk Pengawal/Admin) -->
+    <div id="guardPanel" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div>
+          <h3 style="margin:0;">Log Rekod Langsung (Kawalan Pengawal)</h3>
+          <span style="font-size:0.8rem; color:var(--muted);" id="guardRoleBadge">Akses: Pengawal Bertugas</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button class="btn btn-primary btn-sm" onclick="eksportCSV()">⬇ Muat Turun CSV</button>
+          <button class="btn btn-danger btn-sm" onclick="logKeluarPengawal()">🔒 Kunci Rekod</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom:14px; display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="text" id="searchRekodInput" placeholder="🔍 Cari nama, ID pas, syarikat atau no. kenderaan..." style="flex:1; min-width:220px;" oninput="renderRekod(cacheRekod)" />
+        <select id="filterStatusSelect" onchange="renderRekod(cacheRekod)" style="min-width:150px;">
+          <option value="SEMUA">Semua Status</option>
+          <option value="MASUK">Masih Di Dalam (MASUK)</option>
+          <option value="KELUAR">Telah Keluar (KELUAR)</option>
+        </select>
+      </div>
+
+      <div class="stats">
+        <div class="stat-box">
+          <div class="stat-num" id="statTotal">0</div>
+          <div class="stat-label">Jumlah Pelawat</div>
+        </div>
+        <div class="stat-box active-in">
+          <div class="stat-num" id="statIn">0</div>
+          <div class="stat-label">Masih Di Dalam</div>
+        </div>
+        <div class="stat-box done-out">
+          <div class="stat-num" id="statOut">0</div>
+          <div class="stat-label">Telah Keluar</div>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>ID Pas</th>
+              <th>Nama & Butiran</th>
+              <th>Lokasi</th>
+              <th>Tujuan / Hos</th>
+              <th>Kaedah</th>
+              <th>Masuk</th>
+              <th>Keluar</th>
+              <th>Status</th>
+              <th>Tindakan</th>
+            </tr>
+          </thead>
+          <tbody id="rekodBody">
+            <tr><td colspan="9" style="text-align:center; color:var(--muted);">Menyambung ke Firebase Firestore...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: QR KAWASAN -->
+  <div id="tab-kodkawasan" class="card hidden" style="text-align:center;">
+    <h3 style="margin-top:0;">Kod QR & Pautan Tag NFC Kawasan</h3>
+    <p style="font-size:0.9rem; color:var(--muted); max-width:520px; margin:0 auto 14px;">
+      Cetak Kod QR ini untuk pintu masuk / pondok pengawal. Untuk Tag NFC, salin pautan di bawah dan tulis ke dalam tag NFC menggunakan aplikasi seperti <em>NFC Tools</em>.
+    </p>
+    <div id="gateQr" style="display:flex; justify-content:center; margin:16px 0;"></div>
+    <p style="font-size:0.85rem; word-break:break-all; background:#f1f5f9; padding:10px; border-radius:8px;" id="gateUrlText"></p>
+    <button class="btn btn-primary btn-sm" onclick="salinPautanNFC()">📋 Salin Pautan Untuk Tag NFC</button>
+  </div>
+
+  <!-- TAB 5: MOD ADMIN -->
+  <div id="tab-admin" class="card hidden">
+    <!-- Skrin Log Masuk Admin -->
+    <div id="adminLoginBox" style="max-width:360px; margin:10px auto; text-align:center;">
+      <h3 style="margin-top:0;">Log Masuk Mod Admin</h3>
+      <p style="font-size:0.85rem; color:var(--muted);">Masukkan PIN Admin untuk akses Dashboard, Tema, Logo & Tetapan Borang. (PIN asal: <strong>1234</strong>)</p>
+      <div class="form-group" style="margin-bottom:12px;">
+        <input type="password" id="adminPinInput" placeholder="Masukkan PIN Admin" style="text-align:center; font-size:1.1rem; letter-spacing:3px;" onkeyup="if(event.key==='Enter') logMasukAdmin()" />
+      </div>
+      <button class="btn btn-primary" style="width:100%;" onclick="logMasukAdmin()">🔓 Masuk Mod Admin</button>
+    </div>
+
+    <!-- Panel Admin -->
+    <div id="adminPanel" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <h3 style="margin:0;">Panel Kawalan Admin</h3>
+        <button class="btn btn-danger btn-sm" onclick="logKeluarAdmin()">🔒 Log Keluar</button>
+      </div>
+
+      <div class="admin-subtabs">
+        <button class="subtab-btn active" onclick="switchAdminSub('dashboard')">📊 Dashboard & Eksport</button>
+        <button class="subtab-btn" onclick="switchAdminSub('tema')">🎨 Tajuk, Logo & Warna</button>
+        <button class="subtab-btn" onclick="switchAdminSub('medan')">➕ Item Tambahan (cth: No. Pekerja)</button>
+        <button class="subtab-btn" onclick="switchAdminSub('dropdown')">📋 Pilihan Dropdown & PIN</button>
+      </div>
+
+      <!-- SUBTAB 1: DASHBOARD -->
+      <div id="admin-sub-dashboard">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <p style="margin:0; font-size:0.88rem; color:var(--muted);">Statistik langsung daripada pangkalan data Firebase.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-purple btn-sm" onclick="eksportPowerPoint()">📊 Simpan Sebagai PowerPoint (.pptx)</button>
+            <button class="btn btn-primary btn-sm" onclick="eksportCSV()">⬇ Simpan Sebagai CSV</button>
+          </div>
+        </div>
+
+        <div class="stats">
+          <div class="stat-box">
+            <div class="stat-num" id="dashTotal">0</div>
+            <div class="stat-label">Jumlah Rekod</div>
+          </div>
+          <div class="stat-box active-in">
+            <div class="stat-num" id="dashIn">0</div>
+            <div class="stat-label">Masih Di Dalam</div>
+          </div>
+          <div class="stat-box done-out">
+            <div class="stat-num" id="dashOut">0</div>
+            <div class="stat-label">Telah Keluar</div>
+          </div>
+          <div class="stat-box" style="border-left-color: var(--accent);">
+            <div class="stat-num" id="dashToday">0</div>
+            <div class="stat-label">Pelawat Hari Ini</div>
+          </div>
+        </div>
+
+        <div class="charts-grid">
+          <div class="chart-card">
+            <h4>Pecahan Mengikut Kategori Pelawat</h4>
+            <div class="chart-box"><canvas id="chartKategori"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Pecahan Mengikut Lokasi Masuk</h4>
+            <div class="chart-box"><canvas id="chartLokasi"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Pecahan Mengikut Tujuan Lawatan</h4>
+            <div class="chart-box"><canvas id="chartTujuan"></canvas></div>
+          </div>
+          <div class="chart-card">
+            <h4>Trend Pelawat (7 Hari Terakhir)</h4>
+            <div class="chart-box"><canvas id="chartTrend"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB 2: TEMA, TAJUK & LOGO -->
+      <div id="admin-sub-tema" class="hidden">
+        <div class="admin-section">
+          <h4 style="margin-top:0;">Tajuk Utama & Warna Antara Muka</h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="editAppTitle">Tajuk Utama Sistem</label>
+              <input type="text" id="editAppTitle" placeholder="Sistem Kawalan & Daftar Pelawat" />
+            </div>
+            <div class="form-group">
+              <label for="editHeaderBg">Warna Latar Belakang Header</label>
+              <input type="color" id="editHeaderBg" value="#0b3d91" />
+            </div>
+            <div class="form-group">
+              <label for="editHeaderText">Warna Teks Header</label>
+              <input type="color" id="editHeaderText" value="#ffffff" />
+            </div>
+            <div class="form-group">
+              <label for="editPageBg">Warna Latar Belakang Halaman</label>
+              <input type="color" id="editPageBg" value="#f1f5f9" />
+            </div>
+          </div>
+        </div>
+
+        <div class="admin-section">
+          <h4 style="margin-top:0;">Muat Naik Logo (Buang Latar Belakang Automatik)</h4>
+          <p style="font-size:0.83rem; color:var(--muted); margin-top:0;">
+            Muat naik fail PNG/JPG logo anda. Sistem boleh membuang latar belakang putih/cerah secara automatik supaya logo menjadi telus (<em>transparent</em>).
+          </p>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="logoFileInput">Pilih Fail Logo</label>
+              <input type="file" id="logoFileInput" accept="image/*" />
+            </div>
+            <div class="form-group">
+              <label for="logoTolerance">Tahap Buang Latar Putih (<span id="tolVal">220</span>)</label>
+              <input type="range" id="logoTolerance" min="150" max="250" value="220" oninput="document.getElementById('tolVal').textContent=this.value" />
+              <span class="hint">Lebih rendah = lebih banyak warna cerah dibuang.</span>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn btn-accent btn-sm" onclick="buangLatarLogo()">✨ Buang Latar Belakang Logo</button>
+            <button type="button" class="btn btn-danger btn-sm" onclick="padamLogo()">🗑️ Padam Logo</button>
+          </div>
+          <div class="logo-preview-wrap" id="logoPreviewWrap">
+            <img id="logoPreview" alt="Pratonton Logo" style="display:none;" />
+            <span id="noLogoText" style="font-size:0.85rem; color:var(--muted);">Tiada logo dipilih.</span>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button class="btn btn-success" id="btnSaveTheme" onclick="simpanTemaDanLogo()">💾 Simpan Tajuk, Logo & Warna</button>
+        </div>
+      </div>
+
+      <!-- SUBTAB 3: MEDAN / ITEM TAMBAHAN -->
+      <div id="admin-sub-medan" class="hidden">
+        <div class="admin-section">
+          <h4 style="margin-top:0;">Item Tambahan Borang (Contoh: No. Pekerja)</h4>
+          <p style="font-size:0.84rem; color:var(--muted); margin-top:0;">
+            Tambah ruangan baharu yang akan muncul secara automatik pada borang <strong>Daftar Masuk</strong>, <strong>Pas Digital</strong>, jadual <strong>Rekod Langsung</strong>, dan fail eksport <strong>CSV</strong>.
+          </p>
+
+          <div id="customFieldsEditor"></div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="tambahBarisMedan('', 'text', '')">➕ Tambah Item Teks</button>
+            <button type="button" class="btn btn-purple btn-sm" onclick="tambahBarisMedan('', 'select', '', false, null, '')">➕ Tambah Item Dropdown</button>
+            <button type="button" class="btn btn-accent btn-sm" onclick="tambahBarisMedan('No. Pekerja', 'text', 'Contoh: 10045678')">⚡ Tambah Pantas: No. Pekerja</button>
+            <button type="button" class="btn btn-accent btn-sm" onclick="tambahBarisMedan('Nama Pepasangan', 'select', '', true, null, 'PMU Alor Setar\nPMU Kangar\nPMU Kuala Perlis\nPMU Chuping\nPMU HVDC Gurun\nPMU Bedong\nPMU Kota Setar\nPMU Tanjung Pauh\nPMU Junjong')">⚡ Tambah Pantas: Nama Pepasangan (Dropdown)</button>
+          </div>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+          <button class="btn btn-success" id="btnSaveFields" onclick="simpanMedanTambahan()">💾 Simpan Item Tambahan</button>
+        </div>
+      </div>
+
+      <!-- SUBTAB 4: PILIHAN DROPDOWN & PIN -->
+      <div id="admin-sub-dropdown" class="hidden">
+        <div class="admin-section">
+          <h4 style="margin-top:0;">Pilihan Dropdown (Satu pilihan setiap baris)</h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="editLokasi">Pilihan: Kawasan / Lokasi Masuk</label>
+              <textarea id="editLokasi"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="editKategori">Pilihan: Kategori Pelawat</label>
+              <textarea id="editKategori"></textarea>
+            </div>
+            <div class="form-group">
+              <label for="editTujuan">Pilihan: Tujuan Lawatan</label>
+              <textarea id="editTujuan"></textarea>
+            </div>
+          </div>
+          <div style="margin-top:14px; display:flex; gap:10px; flex-wrap:wrap; justify-content:flex-end;">
+            <button class="btn" style="background:#e2e8f0;" onclick="pulihDropdownAsal()">↺ Pulih Asal</button>
+            <button class="btn btn-success" id="btnSaveDropdown" onclick="simpanTetapanDropdown()">💾 Simpan Perubahan Dropdown</button>
+          </div>
+        </div>
+
+        <div class="admin-section">
+          <h4 style="margin:0 0 10px;">Tetapan Keselamatan PIN (Admin & Pengawal)</h4>
+          <div class="form-grid">
+            <div class="form-group">
+              <label for="newAdminPin">Tukar PIN Admin (Akses Penuh)</label>
+              <div style="display:flex; gap:8px;">
+                <input type="password" id="newAdminPin" placeholder="PIN Admin baharu (asal: 1234)" style="flex:1;" />
+                <button class="btn btn-primary btn-sm" onclick="tukarPinAdmin()">Simpan</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="newGuardPin">Tukar PIN Pengawal (Akses Rekod Langsung)</label>
+              <div style="display:flex; gap:8px;">
+                <input type="password" id="newGuardPin" placeholder="PIN Pengawal baharu (asal: 5678)" style="flex:1;" />
+                <button class="btn btn-accent btn-sm" onclick="tukarPinPengawal()">Simpan</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Konfigurasi Firebase Projek "Pelawat"
+  const firebaseConfig = {
+    apiKey: "AIzaSyBwyMxkGwgwWbgVxhbtXjKAFtXT1_Ljr_s",
+    authDomain: "pelawat-d8c89.firebaseapp.com",
+    projectId: "pelawat-d8c89",
+    storageBucket: "pelawat-d8c89.firebasestorage.app",
+    messagingSenderId: "561889125527",
+    appId: "1:561889125527:web:b8bfde5dbb932adeb835d2",
+    measurementId: "G-70CDTWNQ1T"
+  };
+
+  semakModPelawat();
+  let db = null, pelawatRef = null, tetapanRef = null;
+  try {
+    if (typeof firebase !== 'undefined') {
+      firebase.initializeApp(firebaseConfig);
+      db = firebase.firestore();
+      pelawatRef = db.collection("rekod_pelawat");
+      tetapanRef = db.collection("tetapan").doc("dropdown");
+    } else {
+      console.warn("Firebase SDK gagal dimuatkan; menggunakan mod statik.");
+    }
+  } catch (e) {
+    console.error("Ralat inisialisasi Firebase:", e.message);
+  }
+
+  const DEFAULT_CONFIG = {
+    lokasi: [
+      "Pintu Utama / Pondok Pengawal",
+      "Blok Pentadbiran",
+      "Kawasan Operasi / Teknikal",
+      "Stor / Gudang",
+      "Wisma TNB Alor Setar",
+      "PMU / Pencawang Elektrik",
+      "Bilik Kawalan / Switchgear",
+      "Kawasan Parkir / Logistik",
+      "Bilik Mesyuarat / Latihan"
+    ],
+    kategori: [
+      "Pelawat Am / Tetamu",
+      "Pekerja TNB",
+      "Kontraktor / Vendor",
+      "Penghantar Barang / Kurier",
+      "Pegawai Agensi / Pihak Berkuasa",
+      "Pelatih / Pelajar Praktikal",
+      "Juruaudit / Pemeriksa",
+      "Pengawal Keselamatan / Utiliti"
+    ],
+    tujuan: [
+      "Mesyuarat / Perbincangan",
+      "Kerja Penyelenggaraan / Pembaikan",
+      "Penghantaran / Pengambilan Barang",
+      "Pemeriksaan / Audit",
+      "Urusan Kaunter / Peribadi",
+      "Pemasangan / Pengujian Peralatan",
+      "Lawatan Tapak / Tinjauan",
+      "Latihan / Taklimat",
+      "Kecemasan / Tindak Balas Insiden"
+    ],
+    adminPin: "1234",
+    guardPin: "5678",
+    appTitle: "Sistem Kawalan & Daftar Pelawat",
+    headerBg: "#0b3d91",
+    headerText: "#ffffff",
+    pageBg: "#f1f5f9",
+    logoDataUrl: "",
+    customFields: [
+      { id: "cf_no_pekerja", label: "No. Pekerja", type: "text", placeholder: "Contoh: 10045678", required: false }
+    ]
+  };
+
+  let currentConfig = { ...DEFAULT_CONFIG };
+  let isAdminLoggedIn = false;
+  let isGuardLoggedIn = false;
+  let cacheRekod = [];
+  let html5QrScanner = null;
+  let pendingLogoDataUrl = "";
+  let charts = {};
+
+  function showAlert(msg, type = 'info') {
+    const box = document.getElementById('alertBox');
+    box.textContent = msg;
+    box.className = `alert alert-${type}`;
+    box.style.display = 'block';
+    setTimeout(() => { box.style.display = 'none'; }, 5000);
+  }
+
+  let isVisitorMode = false;
+
+  function semakModPelawat() {
+    const params = new URLSearchParams(window.location.search);
+    // Aktifkan Mod Pelawat jika pautan datang dari imbasan QR/NFC atau parameter mod=pelawat
+    if (params.get('mod') === 'pelawat' || params.get('lokasi') || params.get('kaedah')) {
+      isVisitorMode = true;
+      const hAdmin = document.getElementById('headerAdminBtn');
+      const tAdmin = document.getElementById('tabBtnAdmin');
+      if (hAdmin) hAdmin.classList.add('hidden');
+      if (tAdmin) tAdmin.classList.add('hidden');
+      // Sembunyikan juga Rekod Langsung & QR Kawasan supaya pelawat fokus daftar masuk
+      document.querySelectorAll('.tab-btn[data-tab="rekod"], .tab-btn[data-tab="kodkawasan"]').forEach(el => {
+        el.classList.add('hidden');
+      });
+    }
+  }
+
+  function switchTab(tab) {
+    if (isVisitorMode && (tab === 'admin' || tab === 'rekod' || tab === 'kodkawasan')) {
+      tab = 'daftar';
+    }
+    ['daftar', 'imbas', 'rekod', 'kodkawasan', 'admin'].forEach(t => {
+      document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tab);
+    });
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.tab === tab);
+    });
+    if (tab !== 'imbas') hentiKamera();
+    if (tab === 'kodkawasan') janaQrKawasan();
+    if (tab === 'admin' && isAdminLoggedIn) {
+      isiBorangAdmin();
+      renderDashboard();
+    }
+  }
+
+  function switchAdminSub(sub) {
+    ['dashboard', 'tema', 'medan', 'dropdown'].forEach(s => {
+      document.getElementById(`admin-sub-${s}`).classList.toggle('hidden', s !== sub);
+    });
+    document.querySelectorAll('.subtab-btn').forEach((btn, idx) => {
+      const names = ['dashboard', 'tema', 'medan', 'dropdown'];
+      btn.classList.toggle('active', names[idx] === sub);
+    });
+    if (sub === 'dashboard') renderDashboard();
+  }
+
+  // Terapkan Tema, Tajuk & Logo
+  function terapkanTema(cfg) {
+    const title = cfg.appTitle || DEFAULT_CONFIG.appTitle;
+    document.getElementById('headerTitle').textContent = title;
+    document.title = title;
+
+    const hBg = cfg.headerBg || DEFAULT_CONFIG.headerBg;
+    const hText = cfg.headerText || DEFAULT_CONFIG.headerText;
+    const pBg = cfg.pageBg || DEFAULT_CONFIG.pageBg;
+
+    document.documentElement.style.setProperty('--header-bg', hBg);
+    document.documentElement.style.setProperty('--header-text', hText);
+    document.documentElement.style.setProperty('--primary', hBg);
+    document.documentElement.style.setProperty('--bg', pBg);
+
+    const logoEl = document.getElementById('headerLogo');
+    if (cfg.logoDataUrl) {
+      logoEl.src = cfg.logoDataUrl;
+      logoEl.style.display = 'block';
+    } else {
+      logoEl.removeAttribute('src');
+      logoEl.style.display = 'none';
+    }
+  }
+
+  // Isi pilihan <select> secara dinamik
+  function isiSelect(id, placeholder, list) {
+    const sel = document.getElementById(id);
+    const valSebelum = sel.value;
+    sel.innerHTML = '';
+    const opt0 = document.createElement('option');
+    opt0.value = '';
+    opt0.textContent = placeholder;
+    sel.appendChild(opt0);
+
+    (list || []).forEach(item => {
+      const opt = document.createElement('option');
+      opt.value = item;
+      opt.textContent = item;
+      sel.appendChild(opt);
+    });
+
+    if (list && list.includes(valSebelum)) sel.value = valSebelum;
+  }
+
+  function terapkanDropdown(cfg) {
+    isiSelect('lokasi', '-- Pilih Lokasi --', cfg.lokasi);
+    isiSelect('kategori', '-- Pilih Kategori --', cfg.kategori);
+    isiSelect('tujuan', '-- Pilih Tujuan --', cfg.tujuan);
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('lokasi')) document.getElementById('lokasi').value = params.get('lokasi');
+    if (params.get('kaedah')) document.getElementById('kaedah').value = params.get('kaedah');
+  }
+
+  // Render ruangan tambahan dinamik (Teks / Nombor / Dropdown)
+  function renderCustomFieldsForm(fields) {
+    const wrap = document.getElementById('customFieldsContainer');
+    wrap.innerHTML = '';
+    (fields || []).forEach(f => {
+      if (!f.label) return;
+      const div = document.createElement('div');
+      div.className = 'form-group';
+      const label = document.createElement('label');
+      label.setAttribute('for', f.id);
+      label.textContent = f.label + (f.required ? ' *' : '');
+      div.appendChild(label);
+
+      if (f.type === 'select') {
+        const sel = document.createElement('select');
+        sel.id = f.id;
+        sel.dataset.customLabel = f.label;
+        if (f.required) sel.required = true;
+        const opt0 = document.createElement('option');
+        opt0.value = '';
+        opt0.textContent = `-- Pilih ${f.label} --`;
+        sel.appendChild(opt0);
+        const opts = Array.isArray(f.options) ? f.options : [];
+        opts.forEach(o => {
+          const opt = document.createElement('option');
+          opt.value = o;
+          opt.textContent = o;
+          sel.appendChild(opt);
+        });
+        div.appendChild(sel);
+      } else {
+        const input = document.createElement('input');
+        input.type = f.type || 'text';
+        input.id = f.id;
+        input.dataset.customLabel = f.label;
+        input.placeholder = f.placeholder || `Masukkan ${f.label}`;
+        if (f.required) input.required = true;
+        div.appendChild(input);
+      }
+      wrap.appendChild(div);
+    });
+  }
+
+  // Editor ruangan tambahan dalam Admin (menyokong Dropdown)
+  function toggleCfOptions(selEl) {
+    const row = selEl.closest('.field-row');
+    const optWrap = row.querySelector('.cf-options-wrap');
+    const phInput = row.querySelector('.cf-placeholder');
+    if (selEl.value === 'select') {
+      optWrap.classList.remove('hidden');
+      phInput.classList.add('hidden');
+    } else {
+      optWrap.classList.add('hidden');
+      phInput.classList.remove('hidden');
+    }
+  }
+
+  function tambahBarisMedan(label = '', type = 'text', placeholder = '', required = false, existingId = null, optionsText = '') {
+    const container = document.getElementById('customFieldsEditor');
+    const row = document.createElement('div');
+    row.className = 'field-row';
+    const id = existingId || ('cf_' + Math.random().toString(36).slice(2, 8));
+    row.dataset.fieldId = id;
+    const isSelect = type === 'select';
+    row.innerHTML = `
+      <input type="text" class="cf-label" placeholder="Nama item (cth: Nama Pepasangan)" value="${label.replace(/"/g, '&quot;')}" />
+      <select class="cf-type" onchange="toggleCfOptions(this)">
+        <option value="text" ${type === 'text' ? 'selected' : ''}>Teks</option>
+        <option value="number" ${type === 'number' ? 'selected' : ''}>Nombor</option>
+        <option value="tel" ${type === 'tel' ? 'selected' : ''}>Telefon</option>
+        <option value="select" ${isSelect ? 'selected' : ''}>Dropdown</option>
+      </select>
+      <input type="text" class="cf-placeholder ${isSelect ? 'hidden' : ''}" placeholder="Contoh / Placeholder" value="${placeholder.replace(/"/g, '&quot;')}" />
+      <label style="display:flex;align-items:center;gap:4px;font-size:0.8rem;font-weight:500;">
+        <input type="checkbox" class="cf-req" ${required ? 'checked' : ''} /> Wajib
+      </label>
+      <button type="button" class="btn btn-danger btn-sm" onclick="this.parentElement.remove()">✕</button>
+      <div class="cf-options-wrap ${isSelect ? '' : 'hidden'}">
+        <textarea class="cf-options" placeholder="Masukkan pilihan dropdown (satu pilihan setiap baris)...">${optionsText}</textarea>
+      </div>
+    `;
+    container.appendChild(row);
+  }
+
+  function isiBorangAdmin() {
+    document.getElementById('editLokasi').value = (currentConfig.lokasi || []).join('\n');
+    document.getElementById('editKategori').value = (currentConfig.kategori || []).join('\n');
+    document.getElementById('editTujuan').value = (currentConfig.tujuan || []).join('\n');
+
+    document.getElementById('editAppTitle').value = currentConfig.appTitle || DEFAULT_CONFIG.appTitle;
+    document.getElementById('editHeaderBg').value = currentConfig.headerBg || DEFAULT_CONFIG.headerBg;
+    document.getElementById('editHeaderText').value = currentConfig.headerText || DEFAULT_CONFIG.headerText;
+    document.getElementById('editPageBg').value = currentConfig.pageBg || DEFAULT_CONFIG.pageBg;
+
+    pendingLogoDataUrl = currentConfig.logoDataUrl || "";
+    updateLogoPreview();
+
+    const cfEditor = document.getElementById('customFieldsEditor');
+    cfEditor.innerHTML = '';
+    (currentConfig.customFields || []).forEach(f => {
+      const optStr = Array.isArray(f.options) ? f.options.join('\n') : '';
+      tambahBarisMedan(f.label, f.type, f.placeholder || '', !!f.required, f.id, optStr);
+    });
+  }
+
+  function updateLogoPreview() {
+    const img = document.getElementById('logoPreview');
+    const txt = document.getElementById('noLogoText');
+    if (pendingLogoDataUrl) {
+      img.src = pendingLogoDataUrl;
+      img.style.display = 'block';
+      txt.style.display = 'none';
+    } else {
+      img.removeAttribute('src');
+      img.style.display = 'none';
+      txt.style.display = 'inline';
+    }
+  }
+
+  // Muat naik & kecilkan logo supaya ringan dalam Firestore
+  document.getElementById('logoFileInput').addEventListener('change', function(e) {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      const img = new Image();
+      img.onload = function() {
+        const maxH = 160;
+        const scale = Math.min(1, maxH / img.height);
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        pendingLogoDataUrl = canvas.toDataURL('image/png');
+        updateLogoPreview();
+      };
+      img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+  });
+
+  // Buang latar belakang putih/cerah pada logo
+  function buangLatarLogo() {
+    if (!pendingLogoDataUrl) return showAlert('Sila pilih fail logo terlebih dahulu.', 'error');
+    const tol = parseInt(document.getElementById('logoTolerance').value, 10) || 220;
+    const img = new Image();
+    img.onload = function() {
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext('2d');
+      ctx.drawImage(img, 0, 0);
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const d = imageData.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i], g = d[i+1], b = d[i+2];
+        if (r >= tol && g >= tol && b >= tol) {
+          d[i+3] = 0; // Jadikan telus (transparent)
+        }
+      }
+      ctx.putImageData(imageData, 0, 0);
+      pendingLogoDataUrl = canvas.toDataURL('image/png');
+      updateLogoPreview();
+      showAlert('Latar belakang putih berjaya dibuang. Tekan "Simpan Tajuk, Logo & Warna".', 'success');
+    };
+    img.src = pendingLogoDataUrl;
+  }
+
+  function padamLogo() {
+    pendingLogoDataUrl = "";
+    document.getElementById('logoFileInput').value = "";
+    updateLogoPreview();
+  }
+
+  // Muatkan pilihan asal (DEFAULT_CONFIG) serta-merta supaya dropdown tidak pernah kosong
+  terapkanTema(currentConfig);
+  terapkanDropdown(currentConfig);
+  renderCustomFieldsForm(currentConfig.customFields);
+
+  // Pendengar masa nyata untuk Tetapan
+  if (tetapanRef) tetapanRef.onSnapshot((doc) => {
+    if (doc.exists) {
+      const d = doc.data();
+      currentConfig = {
+        ...DEFAULT_CONFIG,
+        ...d,
+        lokasi: Array.isArray(d.lokasi) && d.lokasi.length ? d.lokasi : DEFAULT_CONFIG.lokasi,
+        kategori: Array.isArray(d.kategori) && d.kategori.length ? d.kategori : DEFAULT_CONFIG.kategori,
+        tujuan: Array.isArray(d.tujuan) && d.tujuan.length ? d.tujuan : DEFAULT_CONFIG.tujuan,
+        customFields: Array.isArray(d.customFields) ? d.customFields : DEFAULT_CONFIG.customFields,
+        adminPin: d.adminPin || DEFAULT_CONFIG.adminPin,
+        guardPin: d.guardPin || DEFAULT_CONFIG.guardPin
+      };
+    } else {
+      currentConfig = { ...DEFAULT_CONFIG };
+    }
+    terapkanTema(currentConfig);
+    terapkanDropdown(currentConfig);
+    renderCustomFieldsForm(currentConfig.customFields);
+    if (isAdminLoggedIn) isiBorangAdmin();
+  }, () => {
+    terapkanTema(currentConfig);
+    terapkanDropdown(currentConfig);
+    renderCustomFieldsForm(currentConfig.customFields);
+  });
+
+  // Pendengar masa nyata untuk Rekod Pelawat
+  if (pelawatRef) pelawatRef.orderBy("timestamp", "desc").onSnapshot((snapshot) => {
+    cacheRekod = [];
+    snapshot.forEach((doc) => {
+      cacheRekod.push(doc.data());
+    });
+    renderRekod(cacheRekod);
+    if (isAdminLoggedIn) renderDashboard();
+  }, (error) => {
+    console.error('Ralat sambungan Firebase:', error.message);
+  });
+
+  // Log Masuk & Keluar Mod Pengawal (Tab Rekod Langsung)
+  function logMasukPengawal() {
+    const pin = document.getElementById('guardPinInput').value.trim();
+    const validGuard = String(currentConfig.guardPin || '5678');
+    const validAdmin = String(currentConfig.adminPin || '1234');
+    if (pin === validGuard || pin === validAdmin) {
+      isGuardLoggedIn = true;
+      document.getElementById('guardLoginBox').classList.add('hidden');
+      document.getElementById('guardPanel').classList.remove('hidden');
+      document.getElementById('guardPinInput').value = '';
+      document.getElementById('guardRoleBadge').textContent = (pin === validAdmin)
+        ? 'Akses: Admin (Kawalan Penuh)'
+        : 'Akses: Pengawal Bertugas (Mod Terhad)';
+      renderRekod(cacheRekod);
+      showAlert('Rekod Langsung dibuka.', 'success');
+    } else {
+      showAlert('PIN Pengawal tidak sah.', 'error');
+    }
+  }
+
+  function logKeluarPengawal() {
+    isGuardLoggedIn = false;
+    document.getElementById('guardPanel').classList.add('hidden');
+    document.getElementById('guardLoginBox').classList.remove('hidden');
+    showAlert('Paparan Rekod Langsung telah dikunci.', 'info');
+  }
+
+  // Log Masuk & Keluar Mod Admin
+  function logMasukAdmin() {
+    const pin = document.getElementById('adminPinInput').value.trim();
+    if (pin === String(currentConfig.adminPin || '1234')) {
+      isAdminLoggedIn = true;
+      isGuardLoggedIn = true;
+      document.getElementById('adminLoginBox').classList.add('hidden');
+      document.getElementById('adminPanel').classList.remove('hidden');
+      document.getElementById('guardLoginBox').classList.add('hidden');
+      document.getElementById('guardPanel').classList.remove('hidden');
+      document.getElementById('guardRoleBadge').textContent = 'Akses: Admin (Kawalan Penuh)';
+      document.getElementById('adminPinInput').value = '';
+      isiBorangAdmin();
+      renderDashboard();
+      showAlert('Berjaya masuk ke Mod Admin.', 'success');
+    } else {
+      showAlert('PIN Admin tidak sah.', 'error');
+    }
+  }
+
+  function logKeluarAdmin() {
+    isAdminLoggedIn = false;
+    isGuardLoggedIn = false;
+    document.getElementById('adminPanel').classList.add('hidden');
+    document.getElementById('adminLoginBox').classList.remove('hidden');
+    document.getElementById('guardPanel').classList.add('hidden');
+    document.getElementById('guardLoginBox').classList.remove('hidden');
+    showAlert('Anda telah log keluar dari Mod Admin.', 'info');
+  }
+
+  async function simpanTemaDanLogo() {
+    const btn = document.getElementById('btnSaveTheme');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan...';
+    try {
+      await tetapanRef.set({
+        appTitle: document.getElementById('editAppTitle').value.trim() || DEFAULT_CONFIG.appTitle,
+        headerBg: document.getElementById('editHeaderBg').value,
+        headerText: document.getElementById('editHeaderText').value,
+        pageBg: document.getElementById('editPageBg').value,
+        logoDataUrl: pendingLogoDataUrl
+      }, { merge: true });
+      showAlert('Tajuk, logo dan warna berjaya disimpan ke Firebase.', 'success');
+    } catch (err) {
+      showAlert('Gagal menyimpan tema: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '💾 Simpan Tajuk, Logo & Warna';
+    }
+  }
+
+  async function simpanMedanTambahan() {
+    const rows = document.querySelectorAll('#customFieldsEditor .field-row');
+    const customFields = [];
+    rows.forEach(r => {
+      const label = r.querySelector('.cf-label').value.trim();
+      if (!label) return;
+      const fType = r.querySelector('.cf-type').value;
+      const optArea = r.querySelector('.cf-options');
+      const options = (fType === 'select' && optArea) ? parseLines(optArea.value) : [];
+      customFields.push({
+        id: r.dataset.fieldId,
+        label,
+        type: fType,
+        placeholder: r.querySelector('.cf-placeholder').value.trim(),
+        required: r.querySelector('.cf-req').checked,
+        options
+      });
+    });
+
+    const btn = document.getElementById('btnSaveFields');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan...';
+    try {
+      await tetapanRef.set({ customFields }, { merge: true });
+      showAlert('Item tambahan borang berjaya dikemas kini.', 'success');
+    } catch (err) {
+      showAlert('Gagal menyimpan item tambahan: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '💾 Simpan Item Tambahan';
+    }
+  }
+
+  function parseLines(text) {
+    return text.split('\n').map(s => s.trim()).filter(Boolean);
+  }
+
+  async function simpanTetapanDropdown() {
+    const lokasi = parseLines(document.getElementById('editLokasi').value);
+    const kategori = parseLines(document.getElementById('editKategori').value);
+    const tujuan = parseLines(document.getElementById('editTujuan').value);
+    if (!lokasi.length || !kategori.length || !tujuan.length) {
+      return showAlert('Setiap senarai mesti mempunyai sekurang-kurangnya 1 pilihan.', 'error');
+    }
+    const btn = document.getElementById('btnSaveDropdown');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan...';
+    try {
+      await tetapanRef.set({ lokasi, kategori, tujuan }, { merge: true });
+      showAlert('Pilihan dropdown berjaya dikemas kini di Firebase.', 'success');
+    } catch (err) {
+      showAlert('Gagal menyimpan tetapan: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '💾 Simpan Perubahan Dropdown';
+    }
+  }
+
+  function pulihDropdownAsal() {
+    document.getElementById('editLokasi').value = DEFAULT_CONFIG.lokasi.join('\n');
+    document.getElementById('editKategori').value = DEFAULT_CONFIG.kategori.join('\n');
+    document.getElementById('editTujuan').value = DEFAULT_CONFIG.tujuan.join('\n');
+    showAlert('Senarai asal dipaparkan. Tekan "Simpan Perubahan Dropdown" untuk mengesahkan.', 'info');
+  }
+
+  async function tukarPinAdmin() {
+    const newPin = document.getElementById('newAdminPin').value.trim();
+    if (newPin.length < 4) return showAlert('PIN baharu mesti sekurang-kurangnya 4 aksara/angka.', 'error');
+    try {
+      await tetapanRef.set({ adminPin: newPin }, { merge: true });
+      document.getElementById('newAdminPin').value = '';
+      showAlert('PIN Admin berjaya dikemas kini.', 'success');
+    } catch (err) {
+      showAlert('Gagal mengemas kini PIN: ' + err.message, 'error');
+    }
+  }
+
+  async function tukarPinPengawal() {
+    const newPin = document.getElementById('newGuardPin').value.trim();
+    if (newPin.length < 4) return showAlert('PIN Pengawal mesti sekurang-kurangnya 4 aksara/angka.', 'error');
+    try {
+      await tetapanRef.set({ guardPin: newPin }, { merge: true });
+      document.getElementById('newGuardPin').value = '';
+      showAlert('PIN Pengawal berjaya dikemas kini.', 'success');
+    } catch (err) {
+      showAlert('Gagal mengemas kini PIN Pengawal: ' + err.message, 'error');
+    }
+  }
+
+  // Kiraan Dashboard & Carta Chart.js
+  function kiraMengikut(field) {
+    const map = {};
+    cacheRekod.forEach(r => {
+      const k = r[field] || 'Lain-lain';
+      map[k] = (map[k] || 0) + 1;
+    });
+    return map;
+  }
+
+  function kiraTrend7Hari() {
+    const labels = [];
+    const counts = [];
+    const today = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const key = d.toISOString().slice(0, 10);
+      labels.push(d.toLocaleDateString('ms-MY', { day: '2-digit', month: 'short' }));
+      const c = cacheRekod.filter(r => {
+        if (!r.timestamp) return false;
+        return new Date(r.timestamp).toISOString().slice(0, 10) === key;
+      }).length;
+      counts.push(c);
+    }
+    return { labels, counts };
+  }
+
+  function lukisCarta(key, canvasId, type, labels, data, colors) {
+    const ctx = document.getElementById(canvasId);
+    if (!ctx) return;
+    if (charts[key]) charts[key].destroy();
+    charts[key] = new Chart(ctx, {
+      type,
+      data: {
+        labels,
+        datasets: [{
+          label: 'Bilangan Pelawat',
+          data,
+          backgroundColor: colors,
+          borderColor: type === 'line' ? '#0b3d91' : '#ffffff',
+          borderWidth: type === 'line' ? 2 : 1,
+          tension: 0.3,
+          fill: type === 'line' ? false : true
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { display: type === 'doughnut', position: 'bottom' }
+        },
+        scales: type === 'doughnut' ? {} : { y: { beginAtZero: true, ticks: { precision: 0 } } }
+      }
+    });
+  }
+
+  function renderDashboard() {
+    const total = cacheRekod.length;
+    const inCount = cacheRekod.filter(r => r.status === 'MASUK').length;
+    const outCount = cacheRekod.filter(r => r.status === 'KELUAR').length;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayCount = cacheRekod.filter(r => r.timestamp && new Date(r.timestamp).toISOString().slice(0, 10) === todayKey).length;
+
+    document.getElementById('dashTotal').textContent = total;
+    document.getElementById('dashIn').textContent = inCount;
+    document.getElementById('dashOut').textContent = outCount;
+    document.getElementById('dashToday').textContent = todayCount;
+
+    const palette = ['#0b3d91', '#16a34a', '#f59e0b', '#dc2626', '#6d28d9', '#0891b2', '#64748b'];
+
+    const kat = kiraMengikut('kategori');
+    lukisCarta('kat', 'chartKategori', 'doughnut', Object.keys(kat), Object.values(kat), palette);
+
+    const lok = kiraMengikut('lokasi');
+    lukisCarta('lok', 'chartLokasi', 'bar', Object.keys(lok), Object.values(lok), palette[0]);
+
+    const tuj = kiraMengikut('tujuan');
+    lukisCarta('tuj', 'chartTujuan', 'bar', Object.keys(tuj), Object.values(tuj), palette[1]);
+
+    const tr = kiraTrend7Hari();
+    lukisCarta('trend', 'chartTrend', 'line', tr.labels, tr.counts, palette[0]);
+  }
+
+  // Eksport Dashboard ke PowerPoint (.pptx)
+  async function eksportPowerPoint() {
+    if (typeof PptxGenJS === 'undefined') {
+      return showAlert('Pustaka PowerPoint belum selesai dimuatkan. Sila cuba sebentar lagi.', 'error');
+    }
+    const pptx = new PptxGenJS();
+    pptx.layout = 'LAYOUT_16x9';
+    const titleText = currentConfig.appTitle || DEFAULT_CONFIG.appTitle;
+    const headerHex = (currentConfig.headerBg || '#0b3d91').replace('#', '');
+
+    // Slaid 1: Muka Hadapan & Ringkasan KPI
+    const s1 = pptx.addSlide();
+    s1.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 10, h: 1.15, fill: { color: headerHex } });
+    if (currentConfig.logoDataUrl) {
+      try { s1.addImage({ data: currentConfig.logoDataUrl, x: 0.35, y: 0.18, h: 0.78 }); } catch (_) {}
+    }
+    s1.addText(titleText, { x: currentConfig.logoDataUrl ? 1.5 : 0.4, y: 0.2, w: 8.2, h: 0.5, fontSize: 22, bold: true, color: 'FFFFFF' });
+    s1.addText(`Laporan Dashboard Pelawat — Dijana pada ${new Date().toLocaleString('ms-MY')}`, {
+      x: currentConfig.logoDataUrl ? 1.5 : 0.4, y: 0.68, w: 8.2, h: 0.3, fontSize: 11, color: 'E2E8F0'
+    });
+
+    const total = cacheRekod.length;
+    const inCount = cacheRekod.filter(r => r.status === 'MASUK').length;
+    const outCount = cacheRekod.filter(r => r.status === 'KELUAR').length;
+    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayCount = cacheRekod.filter(r => r.timestamp && new Date(r.timestamp).toISOString().slice(0, 10) === todayKey).length;
+
+    const kpis = [
+      { label: 'JUMLAH REKOD', val: String(total), color: headerHex },
+      { label: 'MASIH DI DALAM', val: String(inCount), color: '16A34A' },
+      { label: 'TELAH KELUAR', val: String(outCount), color: '64748B' },
+      { label: 'PELAWAT HARI INI', val: String(todayCount), color: 'F59E0B' }
+    ];
+    kpis.forEach((k, idx) => {
+      const x = 0.4 + idx * 2.35;
+      s1.addShape(pptx.ShapeType.rect, { x, y: 1.55, w: 2.15, h: 1.25, fill: { color: 'F8FAFC' }, line: { color: k.color, width: 2 } });
+      s1.addText(k.val, { x, y: 1.72, w: 2.15, h: 0.6, fontSize: 30, bold: true, color: k.color, align: 'center' });
+      s1.addText(k.label, { x, y: 2.38, w: 2.15, h: 0.3, fontSize: 10, bold: true, color: '475569', align: 'center' });
+    });
+
+    // Masukkan imej carta daripada canvas
+    const cKat = document.getElementById('chartKategori');
+    const cLok = document.getElementById('chartLokasi');
+    if (cKat) s1.addImage({ data: cKat.toDataURL('image/png'), x: 0.4, y: 3.1, w: 4.4, h: 2.25 });
+    if (cLok) s1.addImage({ data: cLok.toDataURL('image/png'), x: 5.2, y: 3.1, w: 4.4, h: 2.25 });
+
+    // Slaid 2: Carta Tujuan & Trend + 10 Rekod Terkini
+    const s2 = pptx.addSlide();
+    s2.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 10, h: 0.7, fill: { color: headerHex } });
+    s2.addText('Analisis Tujuan, Trend & Rekod Terkini', { x: 0.4, y: 0.16, w: 9, h: 0.4, fontSize: 16, bold: true, color: 'FFFFFF' });
+
+    const cTuj = document.getElementById('chartTujuan');
+    const cTr = document.getElementById('chartTrend');
+    if (cTuj) s2.addImage({ data: cTuj.toDataURL('image/png'), x: 0.4, y: 0.9, w: 4.4, h: 2.0 });
+    if (cTr) s2.addImage({ data: cTr.toDataURL('image/png'), x: 5.2, y: 0.9, w: 4.4, h: 2.0 });
+
+    const rows = [[
+      { text: 'ID Pas', options: { bold: true, fill: { color: headerHex }, color: 'FFFFFF' } },
+      { text: 'Nama', options: { bold: true, fill: { color: headerHex }, color: 'FFFFFF' } },
+      { text: 'Kategori', options: { bold: true, fill: { color: headerHex }, color: 'FFFFFF' } },
+      { text: 'Lokasi', options: { bold: true, fill: { color: headerHex }, color: 'FFFFFF' } },
+      { text: 'Masuk', options: { bold: true, fill: { color: headerHex }, color: 'FFFFFF' } },
+      { text: 'Status', options: { bold: true, fill: { color: headerHex }, color: 'FFFFFF' } }
+    ]];
+    cacheRekod.slice(0, 8).forEach(r => {
+      rows.push([r.id, r.nama, r.kategori, r.lokasi, r.masuk, r.status]);
+    });
+    s2.addTable(rows, { x: 0.4, y: 3.1, w: 9.2, fontSize: 8.5, border: { pt: 0.5, color: 'CBD5E1' } });
+
+    await pptx.writeFile({ fileName: `Dashboard_Pelawat_${new Date().toISOString().slice(0,10)}.pptx` });
+    showAlert('Fail PowerPoint (.pptx) berjaya dijana dan dimuat turun.', 'success');
+  }
+
+  async function bacaNFC() {
+    if (!('NDEFReader' in window)) {
+      return showAlert('Peranti ini tidak menyokong Web NFC secara terus. Sila guna Chrome Android atau imbas QR.', 'info');
+    }
+    try {
+      const ndef = new NDEFReader();
+      await ndef.scan();
+      showAlert('Dekatkan telefon pada Tag NFC sekarang...', 'info');
+      ndef.onreading = ({ message }) => {
+        for (const record of message.records) {
+          const textDecoder = new TextDecoder(record.encoding);
+          const payload = textDecoder.decode(record.data);
+          document.getElementById('kaedah').value = 'NFC Tag';
+          if (payload.startsWith('PLV-')) rekodKeluar(payload);
+          else showAlert(`Tag NFC dikesan: ${payload}.`, 'success');
+        }
+      };
+    } catch (error) {
+      showAlert('Ralat NFC: ' + error.message, 'error');
+    }
+  }
+
+  // Daftar Masuk -> Simpan ke Firebase Firestore
+  document.getElementById('visitorForm').addEventListener('submit', async function(e) {
+    e.preventDefault();
+    const btn = document.getElementById('btnSubmit');
+    btn.disabled = true;
+    btn.textContent = 'Menyimpan ke Firebase...';
+
+    const id = 'PLV-' + new Date().getFullYear() + '-' + Math.floor(1000 + Math.random() * 9000);
+    const masaMasuk = new Date().toLocaleString('ms-MY');
+
+    const extraData = {};
+    document.querySelectorAll('#customFieldsContainer input, #customFieldsContainer select').forEach(inp => {
+      const lbl = inp.dataset.customLabel;
+      if (lbl && inp.value.trim()) extraData[lbl] = inp.value.trim();
+    });
+
+    const rekodBaru = {
+      id,
+      lokasi: document.getElementById('lokasi').value,
+      kategori: document.getElementById('kategori').value,
+      nama: document.getElementById('nama').value.trim(),
+      syarikat: document.getElementById('syarikat').value.trim() || '-',
+      telefon: document.getElementById('telefon').value.trim(),
+      ic: document.getElementById('ic').value.trim(),
+      kenderaan: document.getElementById('kenderaan').value.trim() || '-',
+      tujuan: document.getElementById('tujuan').value,
+      hos: document.getElementById('hos').value.trim(),
+      kaedah: document.getElementById('kaedah').value,
+      extra: extraData,
+      masuk: masaMasuk,
+      keluar: '-',
+      status: 'MASUK',
+      timestamp: Date.now()
+    };
+
+    try {
+      await pelawatRef.doc(id).set(rekodBaru);
+
+      const extraHtml = Object.entries(extraData).map(([k, v]) => `<strong>${k}:</strong> ${v}<br>`).join('');
+      document.getElementById('passIdTitle').textContent = `ID: ${id}`;
+      document.getElementById('passQr').innerHTML = '';
+      new QRCode(document.getElementById('passQr'), { text: id, width: 150, height: 150 });
+      document.getElementById('passDetails').innerHTML = `
+        <strong>Nama:</strong> ${rekodBaru.nama}<br>
+        <strong>Kategori:</strong> ${rekodBaru.kategori}<br>
+        ${extraHtml}
+        <strong>Syarikat:</strong> ${rekodBaru.syarikat}<br>
+        <strong>Lokasi:</strong> ${rekodBaru.lokasi}<br>
+        <strong>Tujuan:</strong> ${rekodBaru.tujuan}<br>
+        <strong>Pegawai Ditemui:</strong> ${rekodBaru.hos}<br>
+        <strong>Kenderaan:</strong> ${rekodBaru.kenderaan}<br>
+        <strong>Masa Masuk:</strong> ${rekodBaru.masuk}
+      `;
+      document.getElementById('passResult').classList.remove('hidden');
+      showAlert(`Pendaftaran berjaya disimpan ke Firebase! ID Pas: ${id}`, 'success');
+      this.reset();
+    } catch (err) {
+      showAlert('Ralat menyimpan ke Firebase: ' + err.message, 'error');
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✔ Sahkan Daftar Masuk & Jana Pas';
+    }
+  });
+
+  // Daftar Keluar
+  async function rekodKeluar(id) {
+    const cleanId = id.trim();
+    const masaKeluar = new Date().toLocaleString('ms-MY');
+    try {
+      const docRef = pelawatRef.doc(cleanId);
+      const docSnap = await docRef.get();
+      if (!docSnap.exists) return showAlert(`ID "${cleanId}" tidak dijumpai dalam Firebase.`, 'error');
+      const data = docSnap.data();
+      if (data.status === 'KELUAR') return showAlert(`Pelawat ${data.nama} (${cleanId}) telah pun daftar keluar sebelum ini.`, 'info');
+      await docRef.update({ status: 'KELUAR', keluar: masaKeluar });
+      showAlert(`Daftar keluar berjaya untuk ${data.nama} (${cleanId}).`, 'success');
+    } catch (err) {
+      showAlert('Ralat mengemas kini rekod keluar: ' + err.message, 'error');
+    }
+  }
+
+  function daftarKeluarManual() {
+    const id = document.getElementById('manualIdOut').value;
+    if (!id) return showAlert('Sila masukkan ID Pas.', 'error');
+    rekodKeluar(id);
+    document.getElementById('manualIdOut').value = '';
+  }
+
+  function renderRekod(senarai) {
+    const tbody = document.getElementById('rekodBody');
+    tbody.innerHTML = '';
+    let inCount = 0, outCount = 0;
+
+    senarai.forEach(r => {
+      if (r.status === 'MASUK') inCount++; else outCount++;
+    });
+
+    const qEl = document.getElementById('searchRekodInput');
+    const stEl = document.getElementById('filterStatusSelect');
+    const q = qEl ? qEl.value.trim().toLowerCase() : '';
+    const stFilter = stEl ? stEl.value : 'SEMUA';
+
+    const ditapis = senarai.filter(r => {
+      if (stFilter !== 'SEMUA' && r.status !== stFilter) return false;
+      if (!q) return true;
+      const gabungan = `${r.id} ${r.nama} ${r.syarikat} ${r.kenderaan} ${r.lokasi} ${r.hos}`.toLowerCase();
+      return gabungan.includes(q);
+    });
+
+    if (ditapis.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="9" style="text-align:center; color:var(--muted);">Tiada rekod sepadan ditemui.</td></tr>';
+    }
+
+    ditapis.forEach(r => {
+      const extraText = r.extra ? Object.entries(r.extra).map(([k, v]) => `${k}: ${v}`).join(' | ') : '';
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td><strong>${r.id}</strong></td>
+        <td>
+          <strong>${r.nama}</strong><br>
+          <span style="color:var(--muted);font-size:0.78rem;">${r.kategori} | ${r.syarikat} | ${r.kenderaan}</span>
+          ${extraText ? `<br><span style="color:var(--primary);font-size:0.76rem;font-weight:600;">${extraText}</span>` : ''}
+        </td>
+        <td>${r.lokasi}</td>
+        <td>${r.tujuan}<br><span style="color:var(--muted);font-size:0.78rem;">Hos: ${r.hos}</span></td>
+        <td>${r.kaedah}</td>
+        <td>${r.masuk}</td>
+        <td>${r.keluar}</td>
+        <td><span class="status-pill ${r.status === 'MASUK' ? 'status-in' : 'status-out'}">${r.status}</span></td>
+        <td>
+          ${r.status === 'MASUK'
+            ? `<button class="btn btn-danger btn-sm" onclick="rekodKeluar('${r.id}')">Keluar</button>`
+            : '-'}
+        </td>
+      `;
+      tbody.appendChild(tr);
+    });
+
+    document.getElementById('statTotal').textContent = senarai.length;
+    document.getElementById('statIn').textContent = inCount;
+    document.getElementById('statOut').textContent = outCount;
+  }
+
+  function mulaKamera() {
+    if (!html5QrScanner) html5QrScanner = new Html5Qrcode("reader");
+    html5QrScanner.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 230, height: 230 } },
+      (decodedText) => { hentiKamera(); rekodKeluar(decodedText); },
+      () => {}
+    ).catch(() => showAlert('Gagal akses kamera. Pastikan kebenaran kamera diberikan dan guna HTTPS.', 'error'));
+  }
+
+  function hentiKamera() {
+    if (html5QrScanner && html5QrScanner.isScanning) html5QrScanner.stop().catch(() => {});
+  }
+
+  function janaQrKawasan() {
+    const baseUrl = window.location.href.split('?')[0];
+    const firstLokasi = (currentConfig.lokasi && currentConfig.lokasi[0]) || 'Pintu Utama / Pondok Pengawal';
+    const encodedLokasi = encodeURIComponent(firstLokasi);
+    const nfcUrl = `${baseUrl}?mod=pelawat&lokasi=${encodedLokasi}&kaedah=NFC%20Tag`;
+    document.getElementById('gateUrlText').textContent = nfcUrl;
+    document.getElementById('gateQr').innerHTML = '';
+    new QRCode(document.getElementById('gateQr'), {
+      text: `${baseUrl}?mod=pelawat&lokasi=${encodedLokasi}&kaedah=QR%20Code`,
+      width: 200,
+      height: 200
+    });
+  }
+
+  function salinPautanNFC() {
+    navigator.clipboard.writeText(document.getElementById('gateUrlText').textContent).then(() => {
+      showAlert('Pautan NFC berjaya disalin.', 'success');
+    });
+  }
+
+  function eksportCSV() {
+    if (cacheRekod.length === 0) return showAlert('Tiada rekod untuk dieksport.', 'info');
+    // Kumpul semua kunci medan tambahan secara dinamik
+    const extraKeys = new Set();
+    cacheRekod.forEach(r => { if (r.extra) Object.keys(r.extra).forEach(k => extraKeys.add(k)); });
+    const extraArr = Array.from(extraKeys);
+
+    const headers = ['ID Pas', 'Lokasi', 'Kategori', 'Nama', 'Syarikat', 'Telefon', 'IC', 'Kenderaan', 'Tujuan', 'Hos', 'Kaedah', ...extraArr, 'Masa Masuk', 'Masa Keluar', 'Status'];
+    const rows = cacheRekod.map(r => [
+      r.id, r.lokasi, r.kategori, r.nama, r.syarikat, r.telefon, r.ic, r.kenderaan, r.tujuan, r.hos, r.kaedah,
+      ...extraArr.map(k => (r.extra && r.extra[k]) ? r.extra[k] : ''),
+      r.masuk, r.keluar, r.status
+    ].map(v => `"${String(v).replace(/"/g, '""')}"`).join(','));
+
+    const csv = [headers.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `Rekod_Pelawat_${new Date().toISOString().slice(0,10)}.csv`;
+    link.click();
+  }
+</script>
+
+
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch((err) => {
+        console.log('Pendaftaran SW gagal:', err);
+      });
+    });
+  }
+</script>
+</body>
+</html>
