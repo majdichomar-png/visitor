@@ -18,6 +18,7 @@
   <!-- Firebase SDK (Compat for single-file HTML) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
   <style>
     :root {
       --primary: #0b3d91;
@@ -495,9 +496,12 @@
     <!-- Skrin Log Masuk Pengawal -->
     <div id="guardLoginBox" style="max-width:360px; margin:10px auto; text-align:center;">
       <h3 style="margin-top:0;">Log Masuk Mod Pengawal</h3>
-      <p style="font-size:0.85rem; color:var(--muted);">Masukkan <strong>PIN Pengawal</strong> (atau PIN Admin) untuk menyemak rekod pelawat dan merekodkan keluar secara manual. (PIN Pengawal asal: <strong>5678</strong>)</p>
+      <p style="font-size:0.85rem; color:var(--muted);">Log masuk dengan akaun pengawal atau admin untuk menyemak rekod pelawat dan merekodkan keluar secara manual.</p>
+      <div class="form-group" style="margin-bottom:8px;">
+        <input type="email" id="guardEmailInput" placeholder="E-mel" autocomplete="username" />
+      </div>
       <div class="form-group" style="margin-bottom:12px;">
-        <input type="password" id="guardPinInput" placeholder="Masukkan PIN Pengawal" style="text-align:center; font-size:1.1rem; letter-spacing:3px;" onkeyup="if(event.key==='Enter') logMasukPengawal()" />
+        <input type="password" id="guardPassInput" placeholder="Kata laluan" autocomplete="current-password" onkeyup="if(event.key==='Enter') logMasukPengawal()" />
       </div>
       <button class="btn btn-primary" style="width:100%;" onclick="logMasukPengawal()">🛡️ Buka Rekod Langsung</button>
     </div>
@@ -578,9 +582,12 @@
     <!-- Skrin Log Masuk Admin -->
     <div id="adminLoginBox" style="max-width:360px; margin:10px auto; text-align:center;">
       <h3 style="margin-top:0;">Log Masuk Mod Admin</h3>
-      <p style="font-size:0.85rem; color:var(--muted);">Masukkan PIN Admin untuk akses Dashboard, Tema, Logo & Tetapan Borang. (PIN asal: <strong>1234</strong>)</p>
+      <p style="font-size:0.85rem; color:var(--muted);">Log masuk dengan akaun admin untuk akses Dashboard, Tema, Logo & Tetapan Borang.</p>
+      <div class="form-group" style="margin-bottom:8px;">
+        <input type="email" id="adminEmailInput" placeholder="E-mel admin" autocomplete="username" />
+      </div>
       <div class="form-group" style="margin-bottom:12px;">
-        <input type="password" id="adminPinInput" placeholder="Masukkan PIN Admin" style="text-align:center; font-size:1.1rem; letter-spacing:3px;" onkeyup="if(event.key==='Enter') logMasukAdmin()" />
+        <input type="password" id="adminPassInput" placeholder="Kata laluan" autocomplete="current-password" onkeyup="if(event.key==='Enter') logMasukAdmin()" />
       </div>
       <button class="btn btn-primary" style="width:100%;" onclick="logMasukAdmin()">🔓 Masuk Mod Admin</button>
     </div>
@@ -596,7 +603,7 @@
         <button class="subtab-btn active" onclick="switchAdminSub('dashboard')">📊 Dashboard & Eksport</button>
         <button class="subtab-btn" onclick="switchAdminSub('tema')">🎨 Tajuk, Logo & Warna</button>
         <button class="subtab-btn" onclick="switchAdminSub('medan')">➕ Item Tambahan (cth: No. Pekerja)</button>
-        <button class="subtab-btn" onclick="switchAdminSub('dropdown')">📋 Pilihan Dropdown & PIN</button>
+        <button class="subtab-btn" onclick="switchAdminSub('dropdown')">📋 Pilihan Dropdown &amp; Akaun</button>
       </div>
 
       <!-- SUBTAB 1: DASHBOARD -->
@@ -726,7 +733,7 @@
         </div>
       </div>
 
-      <!-- SUBTAB 4: PILIHAN DROPDOWN & PIN -->
+      <!-- SUBTAB 4: PILIHAN DROPDOWN & AKAUN -->
       <div id="admin-sub-dropdown" class="hidden">
         <div class="admin-section">
           <h4 style="margin-top:0;">Pilihan Dropdown (Satu pilihan setiap baris)</h4>
@@ -751,23 +758,8 @@
         </div>
 
         <div class="admin-section">
-          <h4 style="margin:0 0 10px;">Tetapan Keselamatan PIN (Admin & Pengawal)</h4>
-          <div class="form-grid">
-            <div class="form-group">
-              <label for="newAdminPin">Tukar PIN Admin (Akses Penuh)</label>
-              <div style="display:flex; gap:8px;">
-                <input type="password" id="newAdminPin" placeholder="PIN Admin baharu (asal: 1234)" style="flex:1;" />
-                <button class="btn btn-primary btn-sm" onclick="tukarPinAdmin()">Simpan</button>
-              </div>
-            </div>
-            <div class="form-group">
-              <label for="newGuardPin">Tukar PIN Pengawal (Akses Rekod Langsung)</label>
-              <div style="display:flex; gap:8px;">
-                <input type="password" id="newGuardPin" placeholder="PIN Pengawal baharu (asal: 5678)" style="flex:1;" />
-                <button class="btn btn-accent btn-sm" onclick="tukarPinPengawal()">Simpan</button>
-              </div>
-            </div>
-          </div>
+          <h4 style="margin:0 0 10px;">Akaun Admin & Pengawal</h4>
+          <p style="margin:0; font-size:0.85rem; color:var(--muted);">Akaun dan kata laluan diurus dalam Firebase Console &gt; Authentication. Tambah, buang atau tetapkan semula kata laluan pengawal di sana.</p>
         </div>
       </div>
     </div>
@@ -775,6 +767,9 @@
 </div>
 
 <script>
+  // UID akaun admin (Firebase Console > Authentication > Users). Mesti sama dengan UID_ADMIN dalam peraturan Firestore.
+  const ADMIN_UID = "FwQQgSsfnMXi9Ar4ZJrekOgVSWl2";
+
   // Konfigurasi Firebase Projek "Pelawat"
   const firebaseConfig = {
     apiKey: "AIzaSyBwyMxkGwgwWbgVxhbtXjKAFtXT1_Ljr_s",
@@ -787,11 +782,14 @@
   };
 
   semakModPelawat();
-  let db = null, pelawatRef = null, tetapanRef = null;
+  let db = null, auth = null, pelawatRef = null, tetapanRef = null;
   try {
     if (typeof firebase !== 'undefined') {
       firebase.initializeApp(firebaseConfig);
       db = firebase.firestore();
+      auth = firebase.auth();
+      // Log masuk tamat apabila tab ditutup (sesuai untuk tablet kaunter yang dikongsi)
+      auth.setPersistence(firebase.auth.Auth.Persistence.SESSION).catch(() => {});
       pelawatRef = db.collection("rekod_pelawat");
       tetapanRef = db.collection("tetapan").doc("dropdown");
     } else {
@@ -834,8 +832,6 @@
       "Latihan / Taklimat",
       "Kecemasan / Tindak Balas Insiden"
     ],
-    adminPin: "1234",
-    guardPin: "5678",
     appTitle: "Sistem Kawalan & Daftar Pelawat",
     headerBg: "#0b3d91",
     headerText: "#ffffff",
@@ -1154,10 +1150,10 @@
         lokasi: Array.isArray(d.lokasi) && d.lokasi.length ? d.lokasi : DEFAULT_CONFIG.lokasi,
         kategori: Array.isArray(d.kategori) && d.kategori.length ? d.kategori : DEFAULT_CONFIG.kategori,
         tujuan: Array.isArray(d.tujuan) && d.tujuan.length ? d.tujuan : DEFAULT_CONFIG.tujuan,
-        customFields: Array.isArray(d.customFields) ? d.customFields : DEFAULT_CONFIG.customFields,
-        adminPin: d.adminPin || DEFAULT_CONFIG.adminPin,
-        guardPin: d.guardPin || DEFAULT_CONFIG.guardPin
+        customFields: Array.isArray(d.customFields) ? d.customFields : DEFAULT_CONFIG.customFields
       };
+      delete currentConfig.adminPin;
+      delete currentConfig.guardPin;
     } else {
       currentConfig = { ...DEFAULT_CONFIG };
     }
@@ -1171,72 +1167,86 @@
     renderCustomFieldsForm(currentConfig.customFields);
   });
 
-  // Pendengar masa nyata untuk Rekod Pelawat
-  if (pelawatRef) pelawatRef.orderBy("timestamp", "desc").onSnapshot((snapshot) => {
-    cacheRekod = [];
-    snapshot.forEach((doc) => {
-      cacheRekod.push(doc.data());
+  // Pendengar masa nyata untuk Rekod Pelawat: hanya berjalan selepas log masuk
+  let hentiDengarRekod = null;
+  function mulaDengarRekod() {
+    if (!pelawatRef || hentiDengarRekod) return;
+    hentiDengarRekod = pelawatRef.orderBy("timestamp", "desc").onSnapshot((snapshot) => {
+      cacheRekod = [];
+      snapshot.forEach((doc) => {
+        cacheRekod.push(doc.data());
+      });
+      renderRekod(cacheRekod);
+      if (isAdminLoggedIn) renderDashboard();
+    }, (error) => {
+      console.error('Ralat sambungan Firebase:', error.message);
     });
+  }
+  function hentikanDengarRekod() {
+    if (hentiDengarRekod) { hentiDengarRekod(); hentiDengarRekod = null; }
+    cacheRekod = [];
     renderRekod(cacheRekod);
-    if (isAdminLoggedIn) renderDashboard();
-  }, (error) => {
-    console.error('Ralat sambungan Firebase:', error.message);
-  });
+  }
 
-  // Log Masuk & Keluar Mod Pengawal (Tab Rekod Langsung)
-  function logMasukPengawal() {
-    const pin = document.getElementById('guardPinInput').value.trim();
-    const validGuard = String(currentConfig.guardPin || '5678');
-    const validAdmin = String(currentConfig.adminPin || '1234');
-    if (pin === validGuard || pin === validAdmin) {
-      isGuardLoggedIn = true;
-      document.getElementById('guardLoginBox').classList.add('hidden');
-      document.getElementById('guardPanel').classList.remove('hidden');
-      document.getElementById('guardPinInput').value = '';
-      document.getElementById('guardRoleBadge').textContent = (pin === validAdmin)
+  function tunjukPanel(user) {
+    const admin = !!user && user.uid === ADMIN_UID;
+    isGuardLoggedIn = !!user;
+    isAdminLoggedIn = admin;
+    document.getElementById('guardLoginBox').classList.toggle('hidden', !!user);
+    document.getElementById('guardPanel').classList.toggle('hidden', !user);
+    document.getElementById('adminLoginBox').classList.toggle('hidden', admin);
+    document.getElementById('adminPanel').classList.toggle('hidden', !admin);
+    if (user) {
+      document.getElementById('guardRoleBadge').textContent = admin
         ? 'Akses: Admin (Kawalan Penuh)'
         : 'Akses: Pengawal Bertugas (Mod Terhad)';
-      renderRekod(cacheRekod);
-      showAlert('Rekod Langsung dibuka.', 'success');
-    } else {
-      showAlert('PIN Pengawal tidak sah.', 'error');
+    }
+    if (admin) { isiBorangAdmin(); renderDashboard(); }
+  }
+
+  if (auth) auth.onAuthStateChanged((user) => {
+    tunjukPanel(user);
+    if (user) mulaDengarRekod(); else hentikanDengarRekod();
+  });
+
+  // Log Masuk & Keluar (Firebase Authentication)
+  async function logMasukDenganEmel(emailId, passId) {
+    const email = document.getElementById(emailId).value.trim();
+    const pass = document.getElementById(passId).value;
+    if (!auth) { showAlert('Firebase tidak dapat dimuatkan.', 'error'); return null; }
+    if (!email || !pass) { showAlert('Sila masukkan e-mel dan kata laluan.', 'error'); return null; }
+    try {
+      const cred = await auth.signInWithEmailAndPassword(email, pass);
+      document.getElementById(passId).value = '';
+      return cred.user;
+    } catch (err) {
+      showAlert('Log masuk gagal. Semak e-mel dan kata laluan.', 'error');
+      return null;
     }
   }
 
-  function logKeluarPengawal() {
-    isGuardLoggedIn = false;
-    document.getElementById('guardPanel').classList.add('hidden');
-    document.getElementById('guardLoginBox').classList.remove('hidden');
+  async function logMasukPengawal() {
+    const user = await logMasukDenganEmel('guardEmailInput', 'guardPassInput');
+    if (user) showAlert('Rekod Langsung dibuka.', 'success');
+  }
+
+  async function logKeluarPengawal() {
+    if (auth) await auth.signOut();
     showAlert('Paparan Rekod Langsung telah dikunci.', 'info');
   }
 
-  // Log Masuk & Keluar Mod Admin
-  function logMasukAdmin() {
-    const pin = document.getElementById('adminPinInput').value.trim();
-    if (pin === String(currentConfig.adminPin || '1234')) {
-      isAdminLoggedIn = true;
-      isGuardLoggedIn = true;
-      document.getElementById('adminLoginBox').classList.add('hidden');
-      document.getElementById('adminPanel').classList.remove('hidden');
-      document.getElementById('guardLoginBox').classList.add('hidden');
-      document.getElementById('guardPanel').classList.remove('hidden');
-      document.getElementById('guardRoleBadge').textContent = 'Akses: Admin (Kawalan Penuh)';
-      document.getElementById('adminPinInput').value = '';
-      isiBorangAdmin();
-      renderDashboard();
-      showAlert('Berjaya masuk ke Mod Admin.', 'success');
-    } else {
-      showAlert('PIN Admin tidak sah.', 'error');
+  async function logMasukAdmin() {
+    const user = await logMasukDenganEmel('adminEmailInput', 'adminPassInput');
+    if (!user) return;
+    if (user.uid !== ADMIN_UID) {
+      showAlert('Akaun ini bukan akaun admin. Rekod Langsung masih boleh dibuka.', 'error');
+      return;
     }
+    showAlert('Berjaya masuk ke Mod Admin.', 'success');
   }
 
-  function logKeluarAdmin() {
-    isAdminLoggedIn = false;
-    isGuardLoggedIn = false;
-    document.getElementById('adminPanel').classList.add('hidden');
-    document.getElementById('adminLoginBox').classList.remove('hidden');
-    document.getElementById('guardPanel').classList.add('hidden');
-    document.getElementById('guardLoginBox').classList.remove('hidden');
+  async function logKeluarAdmin() {
+    if (auth) await auth.signOut();
     showAlert('Anda telah log keluar dari Mod Admin.', 'info');
   }
 
@@ -1326,29 +1336,6 @@
     showAlert('Senarai asal dipaparkan. Tekan "Simpan Perubahan Dropdown" untuk mengesahkan.', 'info');
   }
 
-  async function tukarPinAdmin() {
-    const newPin = document.getElementById('newAdminPin').value.trim();
-    if (newPin.length < 4) return showAlert('PIN baharu mesti sekurang-kurangnya 4 aksara/angka.', 'error');
-    try {
-      await tetapanRef.set({ adminPin: newPin }, { merge: true });
-      document.getElementById('newAdminPin').value = '';
-      showAlert('PIN Admin berjaya dikemas kini.', 'success');
-    } catch (err) {
-      showAlert('Gagal mengemas kini PIN: ' + err.message, 'error');
-    }
-  }
-
-  async function tukarPinPengawal() {
-    const newPin = document.getElementById('newGuardPin').value.trim();
-    if (newPin.length < 4) return showAlert('PIN Pengawal mesti sekurang-kurangnya 4 aksara/angka.', 'error');
-    try {
-      await tetapanRef.set({ guardPin: newPin }, { merge: true });
-      document.getElementById('newGuardPin').value = '';
-      showAlert('PIN Pengawal berjaya dikemas kini.', 'success');
-    } catch (err) {
-      showAlert('Gagal mengemas kini PIN Pengawal: ' + err.message, 'error');
-    }
-  }
 
   // Kiraan Dashboard & Carta Chart.js
   function kiraMengikut(field) {
@@ -1597,8 +1584,18 @@
   async function rekodKeluar(id) {
     const cleanId = id.trim();
     const masaKeluar = new Date().toLocaleString('ms-MY');
+    const docRef = pelawatRef.doc(cleanId);
+    // Pelawat yang tidak log masuk: kemas kini terus tanpa membaca rekod (peraturan Firestore menyemak status)
+    if (!isGuardLoggedIn) {
+      try {
+        await docRef.update({ status: 'KELUAR', keluar: masaKeluar });
+        showAlert(`Daftar keluar berjaya untuk pas ${cleanId}.`, 'success');
+      } catch (err) {
+        showAlert(`Pas "${cleanId}" tidak dijumpai atau telah pun daftar keluar.`, 'error');
+      }
+      return;
+    }
     try {
-      const docRef = pelawatRef.doc(cleanId);
       const docSnap = await docRef.get();
       if (!docSnap.exists) return showAlert(`ID "${cleanId}" tidak dijumpai dalam Firebase.`, 'error');
       const data = docSnap.data();
